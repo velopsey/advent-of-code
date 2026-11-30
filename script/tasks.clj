@@ -2,13 +2,20 @@
   (:require [babashka.fs :as fs]
             [babashka.http-client :as http]
             [clojure.edn :as edn]
-            [clojure.string :as str]))
+            [clojure.string :as str])
+  (:import [java.time Year]))
 
 (defn- parse-args [opts]
-  (let [year (get opts :y 2025)
+  (let [year (get opts :y (.getValue (Year/now)))
         day (get opts :d 1)]
     {:year (if (string? year) (parse-long year) year)
      :day  (if (string? day) (parse-long day) day)}))
+
+(defn- input-file [year day]
+  ;; Existing 2025 solutions read from the original flat data directory.
+  (if (= year 2025)
+    (format "data/d%s.txt" day)
+    (format "data/y%s/d%s.txt" year day)))
 
 (defn- read-session-token []
   (let [env-file "env.edn"]
@@ -18,37 +25,27 @@
 
 (defn download [opts]
   (let [{:keys [year day]} (parse-args opts)
-        filename (str "data/d" day ".txt")
-        url (format "https://adventofcode.com/%s/day/%s/input" year day)
-        session-token (read-session-token)]
-    
-    (when (fs/exists? filename)
+        filename (input-file year day)]
+    (if (fs/exists? filename)
       (println (format "⚠️  Input already exists: %s" filename))
-      (System/exit 0))
-    
-    (println (format "📥 Downloading input for %s day %s..." year day))
-    
-    (let [response (http/get url {:headers {"Cookie" (str "session=" session-token)}})]
-      (if (= 200 (:status response))
-        (do
-          (spit filename (:body response))
-          (println (format "✅ Saved to %s" filename)))
-        (println (format "❌ Failed to download (status %s)" (:status response)))))))
-
+      (let [url (format "https://adventofcode.com/%s/day/%s/input" year day)
+            session-token (read-session-token)]
+        (println (format "📥 Downloading input for %s day %s..." year day))
+        (let [{:keys [status body]} (http/get url {:headers {"Cookie" (str "session=" session-token)}})]
+          (when-not (= 200 status)
+            (throw (ex-info (format "Failed to download (status %s)" status) {:status status})))
+          (fs/create-dirs (fs/parent filename))
+          (spit filename body)
+          (println (format "✅ Saved to %s" filename)))))))
 
 (defn template [opts]
   (let [{:keys [year day]} (parse-args opts)
         dir (str "src/y" year)
         filename (str dir "/d" day ".clj")
-        input-path (format "data/d%s.txt" day)]
-    
-    (when (fs/exists? filename)
+        input-path (input-file year day)]
+    (if (fs/exists? filename)
       (println (format "⚠️  Template already exists: %s" filename))
-      (System/exit 0))
-    
-    (println (format "📝 Creating template for %s day %s..." year day))
-    
-    (let [template-str (format "(ns y%s.d%s
+      (let [template-str (format "(ns y%s.d%s
   (:require [clojure.string :as str]))
 
 (def input (slurp \"%s\"))
@@ -60,14 +57,16 @@
 
 (def data (parse input))
 " year day input-path)]
-      
-      (fs/create-dirs dir)
-      (spit filename template-str)
-      (println (format "✅ Created %s" filename)))))
+        (println (format "📝 Creating template for %s day %s..." year day))
+        (fs/create-dirs dir)
+        (spit filename template-str)
+        (println (format "✅ Created %s" filename))))))
 
 ;; --- Setup (download + template) ---
 
 (defn setup [opts]
-  (download opts)
-  (template opts)
-  (println "\n🎄 Ready to solve! Start REPL with: bb repl"))
+  (let [{:keys [year day]} (parse-args opts)
+        day-opts {:y year :d day}]
+    (download day-opts)
+    (template day-opts)
+    (println "\n🎄 Ready to solve! Start REPL with: bb repl")))
