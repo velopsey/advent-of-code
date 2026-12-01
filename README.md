@@ -12,3 +12,8 @@
 | 2025 | [8](src/y2025/d8.clj) | TBD                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | | | |
 | 2026 | | |
+
+## Inspiration
+
+- [carnundotcom/Advent-of-Code](https://github.com/carnundotcom/Advent-of-Code) — repository layout and README format.
+- [tschady/advent-of-code](https://github.com/tschady/advent-of-code) and [vollcheck/aoc](https://github.com/vollcheck/aoc) — references for the Babashka workflow to download inputs and scaffold new days.
